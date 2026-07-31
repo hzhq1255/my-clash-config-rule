@@ -281,6 +281,14 @@ rule-providers:
     interval: 86400
     proxy: DIRECT
     format: text
+  UURemoteDirect:
+    type: http
+    behavior: classical
+    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/ruleset/UURemoteDirect.list"
+    path: ./ruleset/UURemoteDirect.txt
+    interval: 86400
+    proxy: DIRECT
+    format: text
   UnBan:
     type: http
     behavior: classical
@@ -446,6 +454,7 @@ rules:
   - DOMAIN,clash.razord.top,DIRECT
   - DOMAIN,yacd.haishan.me,DIRECT
   - RULE-SET,LocalAreaNetwork,🎯 全球直连
+  - RULE-SET,UURemoteDirect,DIRECT
   - RULE-SET,UnBan,🎯 全球直连
   - RULE-SET,BanAD,🛑 全球拦截
   - RULE-SET,BanProgramAD,🍃 应用净化

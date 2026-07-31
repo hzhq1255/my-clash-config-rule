@@ -1,0 +1,9 @@
+# UU Remote
+PROCESS-NAME,UURemote
+PROCESS-NAME,UURemoteServer
+PROCESS-NAME,UURemoteService
+DOMAIN-SUFFIX,nrd.nie.163.com
+DOMAIN,uuremote.netease.com
+DOMAIN,nrd.163.com
+DOMAIN,nrd-api.163.com
+DOMAIN,nrd-ugc.fp.ps.netease.com
