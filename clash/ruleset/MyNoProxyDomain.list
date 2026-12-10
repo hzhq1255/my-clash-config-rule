@@ -6,3 +6,5 @@ DOMAIN,ghcr-proxy.hzhq1255.work
 DOMAIN,quay-proxy.hzhq1255.work
 DOMAIN-SUFFIX,gdl.netease.com
 DOMAIN-SUFFIX,tuna.tsinghua.edu.cn
+# cloudflare turnstile global verify endpoint
+DOMAIN-SUFFIX,challenges.cloudflare.com
