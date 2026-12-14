@@ -1,0 +1,19 @@
+# Mihomo classical：国内游戏分类
+GEOSITE,category-games-cn
+
+# 鹰角网络及资源 CDN，不包含 Gryphline 国际服
+DOMAIN-SUFFIX,hypergryph.com
+DOMAIN-SUFFIX,hypergryph.cn
+DOMAIN-SUFFIX,hypergryph.com.cn
+DOMAIN-SUFFIX,hypergryph.net
+DOMAIN-SUFFIX,hycdn.cn
+DOMAIN-SUFFIX,hycdn.com
+DOMAIN-SUFFIX,hgto.cc
+
+# 明日方舟
+DOMAIN-SUFFIX,arknights.com
+DOMAIN-SUFFIX,arknights.com.cn
+
+# 森空岛
+DOMAIN-SUFFIX,skland.com
+DOMAIN-SUFFIX,skland.net
