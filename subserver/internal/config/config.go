@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"strconv"
 )
@@ -9,8 +10,9 @@ import (
 // Config holds all configuration from environment variables
 type Config struct {
 	// Server
-	ServerPort int
-	LogLevel   string
+	ServerPort   int
+	LogLevel     string
+	PublicOrigin string
 
 	// Deprecated subscription auth settings. Kept for potential future reuse.
 	ZCSSRUserEmail  string
@@ -37,6 +39,14 @@ type Config struct {
 // Load reads configuration from environment variables
 func Load() (*Config, error) {
 	cfg := &Config{}
+	if raw := os.Getenv("PUBLIC_ORIGIN"); raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+			(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+			return nil, errors.New("PUBLIC_ORIGIN must be an HTTPS origin without credentials or path")
+		}
+		cfg.PublicOrigin = "https://" + u.Host
+	}
 
 	// Server config
 	port := os.Getenv("SERVER_PORT")

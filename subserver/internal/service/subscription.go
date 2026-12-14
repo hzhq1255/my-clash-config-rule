@@ -42,27 +42,29 @@ func (s *SubscriptionService) MergeSubContent(subURLs []string, extendNodes []st
 	var nodeList []string
 	var userInfo string
 
-	for _, subURL := range subURLs {
+	for i, subURL := range subURLs {
 		req, err := http.NewRequest(http.MethodGet, subURL, nil)
 		if err != nil {
-			slog.Error("Create request failed", "url", subURL, "error", err)
+			slog.Error("Create subscription request failed", "source", i)
 			continue
 		}
 
 		resp, err := s.client.Do(req)
 		if err != nil {
-			slog.Error("Get subscription failed", "url", subURL, "error", err)
+			slog.Error("Get subscription failed", "source", i)
 			continue
 		}
 
-		if userInfo == "" {
-			userInfo = resp.Header.Get("Subscription-Userinfo")
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			resp.Body.Close()
+			slog.Warn("Subscription HTTP error", "source", i, "status", resp.StatusCode)
+			continue
 		}
 
 		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if err != nil {
-			slog.Error("Read subscription failed", "url", subURL, "error", err)
+			slog.Error("Read subscription failed", "source", i)
 			continue
 		}
 
@@ -71,7 +73,19 @@ func (s *SubscriptionService) MergeSubContent(subURLs []string, extendNodes []st
 			decodedBody = body
 		}
 
-		nodeList = append(nodeList, s.extractNodes(string(decodedBody))...)
+		before := len(nodeList)
+		for _, node := range s.extractNodes(string(decodedBody)) {
+			unescaped, err := url.PathUnescape(node)
+			if err != nil {
+				unescaped = node
+			}
+			if !excludeNodePattern.MatchString(unescaped) {
+				nodeList = append(nodeList, s.processNode(node))
+			}
+		}
+		if len(nodeList) > before && userInfo == "" {
+			userInfo = resp.Header.Get("Subscription-Userinfo")
+		}
 	}
 
 	if len(nodeList) == 0 {
@@ -79,16 +93,14 @@ func (s *SubscriptionService) MergeSubContent(subURLs []string, extendNodes []st
 	}
 
 	filtered := make([]string, 0, len(nodeList)+len(extendNodes))
-	filtered = append(filtered, extendNodes...)
-	for _, node := range nodeList {
-		unescaped, err := url.PathUnescape(node)
-		if err != nil {
-			unescaped = node
+	seen := make(map[string]bool)
+	for _, nodes := range [][]string{extendNodes, nodeList} {
+		for _, node := range nodes {
+			if node != "" && !seen[node] {
+				seen[node] = true
+				filtered = append(filtered, node)
+			}
 		}
-		if excludeNodePattern.MatchString(unescaped) {
-			continue
-		}
-		filtered = append(filtered, s.processNode(node))
 	}
 
 	mergedContent := strings.Join(filtered, "\n")

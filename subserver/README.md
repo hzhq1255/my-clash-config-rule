@@ -27,7 +27,7 @@ docker-compose up -d
 docker run -d \
   -p 8080:8080 \
   -e SUBSCRIPTION_URLS=https://zcvss.com/microsoft/db134ff893149b3af98c893c910d89f3 \
-  ghcr.io/hzhq1255/my-clash-config-rule/subserver:0.0.2
+  ghcr.io/hzhq1255/my-clash-config-rule/subserver:v0.0.4
 ```
 
 ## Environment Variables
@@ -35,6 +35,7 @@ docker run -d \
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `SERVER_PORT` | No | 8080 | HTTP server port |
+| `PUBLIC_ORIGIN` | No | `https://` + request host | Public HTTPS origin for Surfboard updates and Mihomo node downloads. Set explicitly behind a reverse proxy, e.g. `https://sub.example.com`. |
 | `LOG_LEVEL` | No | info | Log level (debug/info) |
 | `SUBSCRIPTION_URLS` | Yes | - | One or more direct subscription URLs, separated by newlines |
 | `EXTEND_SUB_NODES` | No | - | Additional nodes to prepend |
@@ -55,10 +56,20 @@ Deprecated but still parsed:
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/sub/links.txt` | GET | Merged subscription (base64) |
-| `/sub/normal.yaml` | GET | Clash configuration |
-| `/sub/surfboard.txt` | GET | Surfboard configuration |
+| `/sub/normal-ruleset.yaml` | GET | Mihomo configuration with dynamic node and rule providers |
+| `/sub/normal.yaml` | GET | Expanded Clash configuration (`?lite=true` for fewer rules) |
+| `/sub/surfboard.txt` | GET | Surfboard fallback (`?lite=true` supported); only nodes exported by the converter are available |
 | `/sub/convert_cf_better_ips` | GET | CF better IPs conversion |
 | `/health` | GET | Health check |
+
+The four subscription routes forward the first nonempty `Subscription-Userinfo`
+header from an upstream that returned usable nodes. This is not a sum of
+multiple plans. Extra self-hosted nodes do not contribute usage.
+
+The merged node list is cached for 5 minutes. Each converted variant is reused
+for up to 24 hours unless the merged content changes. Surfboard update headers
+are added per request. Changes to the embedded Mihomo template require a
+rebuild; the traditional outputs use the remote `Normal*.ini` files.
 
 ## Development
 

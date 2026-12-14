@@ -2,97 +2,30 @@
 mixed-port: 7890
 allow-lan: true
 mode: rule
-external-controller: "0.0.0.0:9090"
+external-controller: "127.0.0.1:9090"
 bind-address: "*"
 proxy-providers:
   custom:
     type: "http"
-    url: {{ .SubURL }}
+    url: {{ printf "%q" .SubURL }}
     interval: 86400
     filter: "^(?!.*(?:流量|故障|地址|时间)).*$"
-    exclude-type: "ss"
     override:
       down: "50 Mbps"
       up: "10 Mbps"
-    health-check:
-      enable: true
-      url: http://www.gstatic.com/generate_204
-      interval: 300
-  openai:
-    type: "http"
-    url: {{ .SubURL }}
-    interval: 86400
-    filter: "openai|OPENAI|OpenAI"
-    health-check:
-      enable: true
-      url: http://www.gstatic.com/generate_204
-      interval: 300
-  hongkong:
-    type: "http"
-    url: {{ .SubURL }}
-    interval: 86400
-    filter: "香港|hk|HK"
-    health-check:
-      enable: true
-      url: http://www.gstatic.com/generate_204
-      interval: 300
-  taiwan:
-    type: "http"
-    url: {{ .SubURL }}
-    interval: 86400
-    filter: "台湾|tw|TW"
-    health-check:
-      enable: true
-      url: http://www.gstatic.com/generate_204
-      interval: 300
-  japan:
-    type: "http"
-    url: {{ .SubURL }}
-    interval: 86400
-    filter: "日本|jp|JP"
-    health-check:
-      enable: true
-      url: http://www.gstatic.com/generate_204
-      interval: 300
-  usa:
-    type: "http"
-    url: {{ .SubURL }}
-    interval: 86400
-    filter: "美国|us|US"
-    health-check:
-      enable: true
-      url: http://www.gstatic.com/generate_204
-      interval: 300
-  singapore:
-    type: "http"
-    url: {{ .SubURL }}
-    interval: 86400
-    filter: "新加坡|sg|SG"
-    health-check:
-      enable: true
-      url: http://www.gstatic.com/generate_204
-      interval: 300
-  korean:
-    type: "http"
-    url: {{ .SubURL }}
-    interval: 86400
-    filter: "韩国|kr|KR"
+      override-expr:
+        - '(select(.name | test("self[)]racknerd-ss$")) | .["plugin-opts"].mux) = false'
     health-check:
       enable: true
       url: http://www.gstatic.com/generate_204
       interval: 300
 proxy-groups:
-  - name: ♻️ 自动选择
-    type: url-test
-    url: http://www.gstatic.com/generate_204
-    interval: 3600
-    use:
-      - custom
   - name: 🚀 节点选择
     type: select
     proxies:
       - ♻️ 自动选择
       - 🚀 手动切换
+      - 🛰️ 自建节点
       - 🇭🇰 香港节点
       - 🇨🇳 台湾节点
       - 🇸🇬 狮城节点
@@ -100,13 +33,45 @@ proxy-groups:
       - 🇺🇲 美国节点
       - 🇰🇷 韩国节点
       - DIRECT
+  - name: ♻️ 自动选择
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 80
+    use: [custom]
   - name: 🚀 手动切换
     type: select
     use:
       - custom
+  - name: 🛰️ 自建节点
+    type: select
+    proxies: [⚡ 自建测速, ☁️ RackNerd, ☁️ Yunyoo云悠]
+  - name: ⚡ 自建测速
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 100
+    use: [custom]
+    filter: '(?i)self\)'
+  - name: ☁️ RackNerd
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 100
+    use: [custom]
+    filter: '(?i)self\)racknerd-'
+  - name: ☁️ Yunyoo云悠
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 100
+    use: [custom]
+    filter: '(?i)self\)yunyoo-'
+  - name: 🎮 国内游戏
+    type: select
+    proxies: [DIRECT, 🚀 节点选择, 🛰️ 自建节点]
   - name: 📺 天使动漫
     type: select
-    url: https://r2.hfyrw.com
     proxies:
       - 🇭🇰 香港节点
       - 🇨🇳 台湾节点
@@ -181,18 +146,22 @@ proxy-groups:
       - 🇯🇵 日本节点
       - 🇺🇲 美国节点
       - 🇰🇷 韩国节点
+  - name: 🤖 AI节点
+    type: select
+    use: [custom]
+    filter: '(?i)(\bai\b|openai|chatgpt|claude|gemini|copilot)'
   - name: 🤖 OpenAI
     type: select
-    use:
-      - openai
-    proxies:
-      - 🇨🇳 台湾节点
-      - 🇸🇬 狮城节点
-      - 🇯🇵 日本节点
-      - 🇺🇲 美国节点
-      - 🇰🇷 韩国节点
-      - 🇭🇰 香港节点
-      - DIRECT
+    proxies: [🚀 节点选择, 🤖 AI节点, 🇺🇲 美国节点, 🇨🇳 台湾节点, 🇸🇬 狮城节点, 🇯🇵 日本节点, 🇰🇷 韩国节点, 🇭🇰 香港节点, DIRECT]
+  - name: ✨ ClaudeAI
+    type: select
+    proxies: [🚀 节点选择, 🤖 AI节点, 🇺🇲 美国节点, 🇯🇵 日本节点, 🇸🇬 狮城节点]
+  - name: 💎 Gemini
+    type: select
+    proxies: [🚀 节点选择, 🤖 AI节点, 🇺🇲 美国节点, 🇯🇵 日本节点, 🇸🇬 狮城节点]
+  - name: 💻 Copilot
+    type: select
+    proxies: [🚀 节点选择, 🤖 AI节点, 🇺🇲 美国节点, 🇯🇵 日本节点, 🇸🇬 狮城节点]
   - name: 🍎 苹果服务
     type: select
     proxies:
@@ -209,17 +178,7 @@ proxy-groups:
       - DIRECT
       - 🚀 节点选择
       - ♻️ 自动选择
-  - name: 🛑 全球拦截
-    type: select
-    proxies:
-      - REJECT
-      - DIRECT
-  - name: 🍃 应用净化
-    type: select
-    proxies:
-      - REJECT
-      - DIRECT
-  - name: 🆎 AdBlock
+  - name: 🛑 广告拦截
     type: select
     proxies:
       - REJECT
@@ -239,40 +198,100 @@ proxy-groups:
   - name: 🇭🇰 香港节点
     type: url-test
     url: http://www.gstatic.com/generate_204
-    interval: 3600
-    use:
-      - hongkong
+    interval: 600
+    tolerance: 80
+    use: [custom]
+    filter: '(?i)香港|HK'
   - name: 🇨🇳 台湾节点
     type: url-test
     url: http://www.gstatic.com/generate_204
-    interval: 3600
-    use:
-      - taiwan
+    interval: 600
+    tolerance: 80
+    use: [custom]
+    filter: '(?i)台湾|TW'
   - name: 🇸🇬 狮城节点
     type: url-test
     url: http://www.gstatic.com/generate_204
-    interval: 3600
-    use:
-      - singapore
+    interval: 600
+    tolerance: 80
+    use: [custom]
+    filter: '(?i)新加坡|SG'
   - name: 🇯🇵 日本节点
     type: url-test
     url: http://www.gstatic.com/generate_204
-    interval: 3600
-    use:
-      - japan
+    interval: 600
+    tolerance: 80
+    use: [custom]
+    filter: '(?i)日本|JP'
   - name: 🇰🇷 韩国节点
     type: url-test
     url: http://www.gstatic.com/generate_204
-    interval: 3600
-    use:
-      - korean
+    interval: 600
+    tolerance: 80
+    use: [custom]
+    filter: '(?i)韩国|KR'
   - name: 🇺🇲 美国节点
     type: url-test
     url: http://www.gstatic.com/generate_204
-    interval: 3600
-    use:
-      - usa
+    interval: 600
+    tolerance: 80
+    use: [custom]
+    filter: '(?i)美国|US'
 rule-providers:
+  LocalDirect:
+    type: inline
+    behavior: classical
+    payload: ['DOMAIN,clash.razord.top', 'DOMAIN,yacd.haishan.me', 'GEOIP,LAN']
+  ChinaGeoSite:
+    type: inline
+    behavior: classical
+    payload: ['GEOSITE,cn']
+  ChinaGeoIP:
+    type: inline
+    behavior: classical
+    payload: ['GEOIP,CN']
+  NoProxyDomainList:
+    type: http
+    behavior: classical
+    format: text
+    interval: 86400
+    proxy: DIRECT
+    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/ruleset/MyNoProxyDomain.list"
+  MyChinaGame:
+    type: http
+    behavior: classical
+    format: text
+    interval: 86400
+    proxy: DIRECT
+    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/ruleset/MyChinaGame.list"
+  OpenAI:
+    type: http
+    behavior: classical
+    format: text
+    interval: 86400
+    proxy: DIRECT
+    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/OpenAI/OpenAI.list"
+  Anthropic:
+    type: http
+    behavior: classical
+    format: text
+    interval: 86400
+    proxy: DIRECT
+    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/ruleset/Anthropic.list"
+  Gemini:
+    type: http
+    behavior: classical
+    format: text
+    interval: 86400
+    proxy: DIRECT
+    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/ruleset/Gemini.list"
+  Copilot:
+    type: http
+    behavior: classical
+    format: text
+    interval: 86400
+    proxy: DIRECT
+    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/ruleset/Copilot.list"
   LocalAreaNetwork:
     type: http
     behavior: classical
@@ -310,14 +329,6 @@ rule-providers:
     behavior: classical
     url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/BanProgramAD.list"
     path: ./ruleset/BanProgramAD.txt
-    interval: 86400
-    proxy: DIRECT
-    format: text
-  BanEasyList:
-    type: http
-    behavior: classical
-    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/BanEasyList.list"
-    path: ./ruleset/BanEasyList.txt
     interval: 86400
     proxy: DIRECT
     format: text
@@ -451,19 +462,24 @@ rule-providers:
     format: text
 
 rules:
-  - DOMAIN,clash.razord.top,DIRECT
-  - DOMAIN,yacd.haishan.me,DIRECT
-  - RULE-SET,LocalAreaNetwork,🎯 全球直连
+  - RULE-SET,LocalDirect,DIRECT,no-resolve
+  - RULE-SET,LocalAreaNetwork,🎯 全球直连,no-resolve
   - RULE-SET,UURemoteDirect,DIRECT
+  - RULE-SET,NoProxyDomainList,🎯 全球直连
   - RULE-SET,UnBan,🎯 全球直连
-  - RULE-SET,BanAD,🛑 全球拦截
-  - RULE-SET,BanProgramAD,🍃 应用净化
-  - RULE-SET,BanEasyList,🆎 AdBlock
-  - RULE-SET,BanEasyListChina,🆎 AdBlock
+  - RULE-SET,Anthropic,✨ ClaudeAI
+  - RULE-SET,Gemini,💎 Gemini
+  - RULE-SET,MyOpenAI,🤖 OpenAI
+  - RULE-SET,OpenAI,🤖 OpenAI
+  - RULE-SET,Copilot,💻 Copilot
+  - RULE-SET,MyProxyDomain,🚀 节点选择
+  - RULE-SET,BanAD,🛑 广告拦截
+  - RULE-SET,BanProgramAD,🛑 广告拦截
+  - RULE-SET,BanEasyListChina,🛑 广告拦截
+  - RULE-SET,MyChinaGame,🎮 国内游戏
   - RULE-SET,GoogleFCM,📢 谷歌FCM
   - RULE-SET,GoogleCN,🎯 全球直连
   - RULE-SET,Microsoft,Ⓜ️ 微软服务
-  - RULE-SET,MyOpenAI,🤖 OpenAI
   - RULE-SET,Apple,🍎 苹果服务
   - RULE-SET,Telegram,📲 电报信息
   - RULE-SET,Steam,🎮 Steam平台
@@ -471,11 +487,9 @@ rules:
   - RULE-SET,Bahamut,📺 巴哈姆特
   - RULE-SET,BilibiliHMT,📺 哔哩哔哩港澳台
   - RULE-SET,ProxyMedia,🌍 国外媒体
-  - RULE-SET,MyProxyDomain,🚀 节点选择
   - RULE-SET,ProxyLite,🚀 节点选择
-  - RULE-SET,MyProxyDomain,🚀 节点选择
   - RULE-SET,ChinaDomain,🎯 全球直连
-  - RULE-SET,ChinaCompanyIp,🎯 全球直连
-  - GEOIP,LAN,🎯 全球直连
-  - GEOIP,CN,🎯 全球直连
+  - RULE-SET,ChinaGeoSite,🎯 全球直连
+  - RULE-SET,ChinaCompanyIp,🎯 全球直连,no-resolve
+  - RULE-SET,ChinaGeoIP,🎯 全球直连
   - MATCH,🐟 漏网之鱼

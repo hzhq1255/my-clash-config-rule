@@ -2,13 +2,14 @@ version: "3.8"
 
 services:
   sub-server:
-    image: ghcr.io/hzhq1255/my-clash-config-rule/subserver:0.0.2
+    image: ghcr.io/hzhq1255/my-clash-config-rule/subserver:v0.0.4
     container_name: sub-server
     restart: always
 
     environment:
       # Server configuration
       - SERVER_PORT=5000
+      - PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-}
       - LOG_LEVEL=info
 
       # Direct subscription source (REQUIRED)

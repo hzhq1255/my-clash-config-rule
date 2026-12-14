@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"text/template"
@@ -21,12 +20,14 @@ import (
 )
 
 const (
-	normalINIURL     = "https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/config/Normal.ini"
-	normalMobileURL  = "https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/config/Normal_Mobile.ini"
+	normalINIURL    = "https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/config/Normal.ini"
+	normalMobileURL = "https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/config/Normal_Mobile.ini"
 )
 
 //go:embed templates/normal_ruleset.yaml.tmpl
 var normalRulesetTemplate string
+
+var ruleset = template.Must(template.New("normal_ruleset").Parse(normalRulesetTemplate))
 
 type cachedSubscription struct {
 	value     *model.SubscriptionContent
@@ -117,7 +118,6 @@ func (h *Handler) handleNormalYAML(w http.ResponseWriter, r *http.Request) {
 		contentType: "application/octet-stream; charset=utf-8",
 		sourceURL:   h.internalLinksURL(),
 		configURL:   configURL,
-		postProcess: nil,
 	})
 }
 
@@ -137,25 +137,6 @@ func (h *Handler) handleSurfboard(w http.ResponseWriter, r *http.Request) {
 		contentType: "application/octet-stream; charset=utf-8",
 		sourceURL:   h.internalLinksURL(),
 		configURL:   configURL,
-		postProcess: func(path string) error {
-			content, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			// Build the managed config URL with query parameters preserved
-			updatePath := "/sub/surfboard.txt"
-			if r.URL.RawQuery != "" {
-				updatePath = "/sub/surfboard.txt?" + r.URL.RawQuery
-			}
-			managedInfo := fmt.Sprintf("#!MANAGED-CONFIG %s interval=86400 strict=false", h.absoluteURL(r, "http", updatePath))
-			lines := strings.Split(string(content), "\n")
-			if len(lines) > 0 && strings.HasPrefix(lines[0], "#!MANAGED-CONFIG") {
-				lines[0] = managedInfo
-			} else {
-				lines = append([]string{managedInfo}, lines...)
-			}
-			return os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0644)
-		},
 	})
 }
 
@@ -171,15 +152,9 @@ func (h *Handler) handleNormalRuleset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tmpl, err := template.New("normal_ruleset").Parse(normalRulesetTemplate)
-	if err != nil {
-		h.writeJSONError(w, http.StatusInternalServerError, fmt.Errorf("parse ruleset template: %w", err))
-		return
-	}
-
 	var rendered bytes.Buffer
-	err = tmpl.Execute(&rendered, map[string]string{
-		"SubURL":        fmt.Sprintf("https://%s/sub/links.txt", r.Host),
+	err = ruleset.Execute(&rendered, map[string]string{
+		"SubURL":        h.publicOrigin(r) + "/sub/links.txt",
 		"GHProxyDomain": h.cfg.GHProxyDomain,
 	})
 	if err != nil {
@@ -249,7 +224,6 @@ type convertedFileOptions struct {
 	contentType string
 	sourceURL   string
 	configURL   string
-	postProcess func(path string) error
 }
 
 func (h *Handler) handleConvertedFile(w http.ResponseWriter, r *http.Request, opts convertedFileOptions) {
@@ -273,30 +247,25 @@ func (h *Handler) handleConvertedFile(w http.ResponseWriter, r *http.Request, op
 		configURL = normalINIURL
 	}
 
-	outputPath, err := h.converterService.Convert(ctx, opts.configName, map[string]string{
+	content, err := h.converterService.Convert(ctx, opts.configName, map[string]string{
 		"exclude":  "流量|过期时间|地址|故障",
 		"target":   opts.target,
 		"url":      opts.sourceURL,
 		"scv":      "false",
 		"new_name": "true",
 		"config":   configURL,
-	}, opts.outputName)
+	}, merged.Content)
 	if err != nil {
 		h.writeJSONError(w, http.StatusInternalServerError, err)
 		return
 	}
 
-	if opts.postProcess != nil {
-		if err := opts.postProcess(outputPath); err != nil {
-			h.writeJSONError(w, http.StatusInternalServerError, err)
+	if opts.target == "surfboard" {
+		content, err = surfboardResponse(content, h.publicOrigin(r)+r.URL.RequestURI())
+		if err != nil {
+			h.writeJSONError(w, http.StatusBadGateway, err)
 			return
 		}
-	}
-
-	content, err := os.ReadFile(outputPath)
-	if err != nil {
-		h.writeJSONError(w, http.StatusInternalServerError, err)
-		return
 	}
 
 	zipped, err := gzipData(content)
@@ -388,12 +357,11 @@ func (h *Handler) writeJSONError(w http.ResponseWriter, status int, err error) {
 	})
 }
 
-func (h *Handler) absoluteURL(r *http.Request, defaultScheme, path string) string {
-	scheme := defaultScheme
-	if r.TLS != nil {
-		scheme = "https"
+func (h *Handler) publicOrigin(r *http.Request) string {
+	if h.cfg.PublicOrigin != "" {
+		return h.cfg.PublicOrigin
 	}
-	return fmt.Sprintf("%s://%s%s", scheme, r.Host, path)
+	return "https://" + r.Host
 }
 
 func (h *Handler) internalLinksURL() string {
