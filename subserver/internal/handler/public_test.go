@@ -132,3 +132,14 @@ func TestSurfboardMissingSelfNodes(t *testing.T) {
 		t.Fatalf("invalid nested group handling: %s %v", got, err)
 	}
 }
+
+func TestSurfboardAIChain(t *testing.T) {
+	const node = "(ai|self)yunyoo-vless"
+	raw := []byte("[Proxy]\n" + node + " = vless,example.org,443,tls=true\nHK = trojan,example.net,443\n[Proxy Group]\n🇭🇰 香港节点 = url-test,HK,url=http://example.org\n🤖 AI节点 = select," + node + "\n[Rule]\nFINAL,🤖 AI节点\n")
+	got, err := surfboardResponse(raw, "https://example.org/sub/surfboard.txt")
+	if err != nil || bytes.Count(got, []byte("underlying-proxy=")) != 1 ||
+		!bytes.Contains(got, []byte("[链] "+node+" = vless,example.org,443,tls=true,underlying-proxy=🔗 AI中转前置")) ||
+		!bytes.Contains(got, []byte("🛡️ AI · Yunyoo = fallback,"+node+",[链] "+node+",url=http://")) {
+		t.Fatalf("invalid chain %s %v", got, err)
+	}
+}

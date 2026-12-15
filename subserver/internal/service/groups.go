@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -28,14 +29,20 @@ func EmptyGroups(groups map[string][]string, empty map[string]bool) {
 // proxies: [DIRECT]. Our templates never define a DIRECT-only group.
 func cleanClashGroups(raw []byte) ([]byte, error) {
 	type group struct {
-		Name    string
-		Proxies []string
-		Other   map[string]yaml.Node `yaml:",inline"`
+		Name     string
+		Type     string
+		Proxies  []string
+		URL      string               `yaml:"url,omitempty"`
+		Interval int                  `yaml:"interval,omitempty"`
+		Timeout  int                  `yaml:"timeout,omitempty"`
+		Lazy     *bool                `yaml:"lazy,omitempty"`
+		Other    map[string]yaml.Node `yaml:",inline"`
 	}
 	var profile struct {
-		Groups []group `yaml:"proxy-groups"`
-		Rules  []string
-		Other  map[string]yaml.Node `yaml:",inline"`
+		Proxies []map[string]any `yaml:"proxies,omitempty"`
+		Groups  []group          `yaml:"proxy-groups"`
+		Rules   []string
+		Other   map[string]yaml.Node `yaml:",inline"`
 	}
 	if err := yaml.Unmarshal(raw, &profile); err != nil || len(profile.Groups) == 0 {
 		return nil, errors.New("invalid converted Clash profile")
@@ -48,8 +55,13 @@ func cleanClashGroups(raw []byte) ([]byte, error) {
 			empty[g.Name] = true
 		}
 	}
+	_, hasAI := members[AISelector]
+	if hasAI {
+		delete(empty, AISelector)
+		delete(members, AISelector)
+	}
 	EmptyGroups(members, empty)
-	if len(empty) == 0 {
+	if len(empty) == 0 && !hasAI {
 		return raw, nil
 	}
 	for _, rule := range profile.Rules {
@@ -62,8 +74,37 @@ func cleanClashGroups(raw []byte) ([]byte, error) {
 			return nil, errors.New("Clash rule references an unavailable group")
 		}
 	}
-	kept := profile.Groups[:0]
+	kept := make([]group, 0, len(profile.Groups)+4)
 	for _, g := range profile.Groups {
+		if g.Name == AISelector {
+			nodes := make(map[string]string)
+			for _, p := range profile.Proxies {
+				name, _ := p["name"].(string)
+				nodes[name], _ = p["type"].(string)
+			}
+			ai, chains, err := ExpandedAI(nodes, members)
+			if err != nil {
+				return nil, err
+			}
+			for _, p := range profile.Proxies {
+				name, _ := p["name"].(string)
+				if alias, ok := chains[name]; ok {
+					clone := maps.Clone(p)
+					clone["name"], clone["dialer-proxy"] = alias, AIRelay
+					profile.Proxies = append(profile.Proxies, clone)
+				}
+			}
+			for _, a := range ai {
+				item := group{Name: a.Name, Type: "select", Proxies: a.Members}
+				if a.Interval > 0 {
+					item.Type = "fallback"
+					item.URL = "https://www.gstatic.com/generate_204"
+					item.Timeout, item.Interval, item.Lazy = 5000, a.Interval, new(bool)
+				}
+				kept = append(kept, item)
+			}
+			continue
+		}
 		if empty[g.Name] {
 			continue
 		}

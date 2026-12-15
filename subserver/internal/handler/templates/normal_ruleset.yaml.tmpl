@@ -5,6 +5,7 @@
 {{- $jp := `日本|东京|大阪|Japan|(?:^|[^a-z])JP(?:[^a-z]|$)` -}}
 {{- $kr := `韩国|韓國|首尔|Korea|(?:^|[^a-z])KR(?:[^a-z]|$)` -}}
 {{- $us := `美国|洛杉矶|硅谷|西雅图|United States|(?:^|[^a-z])USA?(?:[^a-z]|$)` -}}
+{{- $airport := `(?i)^(?!.*(?:self\)|\[链\])).*` -}}
 ### use rule provider and proxy provider
 mixed-port: 7890
 allow-lan: true
@@ -26,6 +27,23 @@ proxy-providers:
       enable: true
       url: http://www.gstatic.com/generate_204
       interval: 300
+  {{- if .HasAIChain }}
+  ai-chain:
+    type: http
+    url: {{ printf "%q" .SubURL }}
+    path: ./providers/ai-chain.yaml
+    interval: 86400
+    filter: '^\(ai\|self\)(yunyoo-vless|racknerd-vmess)$'
+    override:
+      additional-prefix: "[链] "
+      dialer-proxy: 🔗 AI中转前置
+    health-check:
+      enable: true
+      lazy: false
+      url: https://www.gstatic.com/generate_204
+      interval: 60
+      timeout: 5000
+  {{- end }}
 proxy-groups:
   - name: 🚀 节点选择
     type: select
@@ -83,13 +101,6 @@ proxy-groups:
   - name: 🎮 国内游戏
     type: select
     proxies: [DIRECT, 🚀 节点选择, 🛰️ 自建节点]
-  - name: 📺 天使动漫
-    type: select
-    proxies:
-      - 🇭🇰 香港节点
-      - 🇨🇳 台湾节点
-      - 🚀 节点选择
-      - DIRECT
   - name: 📺 巴哈姆特
     type: select
     proxies:
@@ -165,9 +176,43 @@ proxy-groups:
       - 🇰🇷 韩国节点
   - name: 🤖 AI节点
     type: select
-    empty-fallback: REJECT
+    {{- if not .Expanded }}
+    proxies: [🛡️ AI · Yunyoo, 🛡️ AI · RackNerd]
+    {{- end }}
     use: [custom]
-    filter: '(?i)((?:^|[^a-z])ai(?:[^a-z]|$)|openai|chatgpt|claude|gemini|copilot)'
+    filter: '^\(ai\|self\)(yunyoo-hysteria2|yunyoo-vless|racknerd-vmess)$'
+  {{- if not .Expanded }}
+  - name: 🛡️ AI · Yunyoo
+    type: fallback
+    use: [custom{{ if .HasAIChain }}, ai-chain{{ end }}]
+    filter: '^\(ai\|self\)yunyoo-hysteria2$`^\(ai\|self\)yunyoo-vless$`^\[链\] \(ai\|self\)yunyoo-vless$'
+    empty-fallback: REJECT
+    url: https://www.gstatic.com/generate_204
+    interval: 60
+    timeout: 5000
+    lazy: false
+  - name: 🛡️ AI · RackNerd
+    type: fallback
+    use: [custom{{ if .HasAIChain }}, ai-chain{{ end }}]
+    filter: '^(\[链\] )?\(ai\|self\)racknerd-vmess$'
+    empty-fallback: REJECT
+    url: https://www.gstatic.com/generate_204
+    interval: 60
+    timeout: 5000
+    lazy: false
+  - name: 🔗 AI中转前置
+    type: select
+    proxies: [♻️ AI自动中转, 🇭🇰 香港节点, 🇯🇵 日本节点, 🇨🇳 台湾节点, 🇸🇬 狮城节点]
+  - name: ♻️ AI自动中转
+    type: fallback
+    use: [custom]
+    filter: '{{ $airport }}(?:{{ $hk }})`{{ $airport }}(?:{{ $jp }})`{{ $airport }}(?:{{ $tw }})`{{ $airport }}(?:{{ $sg }})'
+    empty-fallback: REJECT
+    url: https://www.gstatic.com/generate_204
+    interval: 120
+    timeout: 5000
+    lazy: false
+  {{- end }}
   - name: 🤖 OpenAI
     type: select
     proxies: [🤖 AI节点, 🚀 节点选择, 🇺🇲 美国节点, 🇨🇳 台湾节点, 🇸🇬 狮城节点, 🇯🇵 日本节点, 🇰🇷 韩国节点, 🇭🇰 香港节点, DIRECT]
@@ -221,7 +266,7 @@ proxy-groups:
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT
-    filter: '(?i){{ $hk }}'
+    filter: '{{ $airport }}(?:{{ $hk }})'
   - name: 🇨🇳 台湾节点
     type: url-test
     url: http://www.gstatic.com/generate_204
@@ -229,7 +274,7 @@ proxy-groups:
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT
-    filter: '(?i){{ $tw }}'
+    filter: '{{ $airport }}(?:{{ $tw }})'
   - name: 🇸🇬 狮城节点
     type: url-test
     url: http://www.gstatic.com/generate_204
@@ -237,7 +282,7 @@ proxy-groups:
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT
-    filter: '(?i){{ $sg }}'
+    filter: '{{ $airport }}(?:{{ $sg }})'
   - name: 🇯🇵 日本节点
     type: url-test
     url: http://www.gstatic.com/generate_204
@@ -245,7 +290,7 @@ proxy-groups:
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT
-    filter: '(?i){{ $jp }}'
+    filter: '{{ $airport }}(?:{{ $jp }})'
   - name: 🇰🇷 韩国节点
     type: url-test
     url: http://www.gstatic.com/generate_204
@@ -426,14 +471,6 @@ rule-providers:
     interval: 86400
     proxy: DIRECT
     format: text
-  TSDM:
-    type: http
-    behavior: classical
-    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/hzhq1255/my-clash-config-rule/master/clash/ruleset/TSDM.list"
-    path: ./ruleset/TSDM.txt
-    interval: 86400
-    proxy: DIRECT
-    format: text
   Bahamut:
     type: http
     behavior: classical
@@ -521,7 +558,6 @@ rules:
   - RULE-SET,Apple,🍎 苹果服务
   - RULE-SET,Telegram,📲 电报信息
   - RULE-SET,Steam,🎮 Steam平台
-  - RULE-SET,TSDM,📺 天使动漫
   - RULE-SET,Bahamut,📺 巴哈姆特
   - RULE-SET,BilibiliHMT,📺 哔哩哔哩港澳台
   - RULE-SET,Bilibili,📺 哔哩哔哩
