@@ -102,6 +102,12 @@ func (s *ConverterService) Convert(ctx context.Context, configName string, param
 	if len(content) == 0 {
 		return nil, fmt.Errorf("empty subconverter output")
 	}
+	if params["target"] == "clash" {
+		content, err = cleanClashGroups(content)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	s.cacheMutex.Lock()
 	s.cache[cacheKey] = &CacheEntry{Content: content, Source: source, ExpiresAt: time.Now().Add(s.fileCacheTTL)}

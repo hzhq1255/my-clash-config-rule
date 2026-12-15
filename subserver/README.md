@@ -73,6 +73,13 @@ rebuild; the traditional outputs use the remote `Normal*.ini` files.
 
 ## Development
 
+Edit `internal/handler/templates/normal_ruleset.yaml.tmpl` for public groups and
+rule order. Run `go run ./cmd/renderini` from `subserver/` and review both
+generated `clash/config/Normal*.ini` files. `go test ./...` checks for drift.
+The INIs include explicit mainland game domains, not Mihomo GEOSITE rules.
+Lite omits BanEasyListChina and UURemoteDirect. Publish the server with empty
+group handling before updating the remote INIs.
+
 ```bash
 # Install dependencies
 go mod download
