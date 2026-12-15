@@ -124,3 +124,11 @@ func TestSurfboardResponse(t *testing.T) {
 		}
 	}
 }
+
+func TestSurfboardMissingSelfNodes(t *testing.T) {
+	raw := []byte("[Proxy]\nUS = trojan,example.org,443\nRN = direct\n[Proxy Group]\nMain = select,Self,US,DIRECT\nSelf = select,RN\n[Rule]\nFINAL,Main\n")
+	got, err := surfboardResponse(raw, "https://example.org/sub/surfboard.txt")
+	if err != nil || !bytes.Contains(got, []byte("Main = select,US,DIRECT")) || bytes.Contains(got, []byte("Self")) || bytes.Contains(got, []byte("RN")) {
+		t.Fatalf("invalid nested group handling: %s %v", got, err)
+	}
+}

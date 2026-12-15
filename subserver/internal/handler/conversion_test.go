@@ -38,6 +38,10 @@ set -eu
 out=$(sed -n 's/^path=//p' generate.ini)
 grep '^config=' generate.ini >> calls
 grep '^url=' generate.ini >> sources
+if grep -q '^target=clash$' generate.ini; then
+  printf 'proxy-groups: [{name: Choose, type: select, proxies: [US]}]\nrules: ["MATCH,Choose"]\n' > "$out"
+  exit
+fi
 printf '[Proxy]\nUS = trojan,example.org,443\n[Rule]\nFINAL,US\n' > "$out"
 `
 	if err := os.WriteFile(bin, []byte(converter), 0700); err != nil {

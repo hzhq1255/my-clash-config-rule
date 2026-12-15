@@ -1,3 +1,10 @@
+{{- /* Explicit ASCII boundaries: Mihomo and subconverter differ on \b beside CJK. */ -}}
+{{- $hk := `香港|Hong Kong|(?:^|[^a-z])HK(?:[^a-z]|$)` -}}
+{{- $tw := `台湾|台灣|Taiwan|(?:^|[^a-z])TW(?:[^a-z]|$)` -}}
+{{- $sg := `新加坡|狮城|Singapore|(?:^|[^a-z])SG(?:[^a-z]|$)` -}}
+{{- $jp := `日本|东京|大阪|Japan|(?:^|[^a-z])JP(?:[^a-z]|$)` -}}
+{{- $kr := `韩国|韓國|首尔|Korea|(?:^|[^a-z])KR(?:[^a-z]|$)` -}}
+{{- $us := `美国|洛杉矶|硅谷|西雅图|United States|(?:^|[^a-z])USA?(?:[^a-z]|$)` -}}
 ### use rule provider and proxy provider
 mixed-port: 7890
 allow-lan: true
@@ -32,15 +39,18 @@ proxy-groups:
       - 🇯🇵 日本节点
       - 🇺🇲 美国节点
       - 🇰🇷 韩国节点
+      - 🌐 其他地区
       - DIRECT
   - name: ♻️ 自动选择
     type: url-test
+    empty-fallback: REJECT
     url: http://www.gstatic.com/generate_204
     interval: 300
     tolerance: 80
     use: [custom]
   - name: 🚀 手动切换
     type: select
+    empty-fallback: REJECT
     use:
       - custom
   - name: 🛰️ 自建节点
@@ -48,6 +58,7 @@ proxy-groups:
     proxies: [⚡ 自建测速, ☁️ RackNerd, ☁️ Yunyoo云悠]
   - name: ⚡ 自建测速
     type: url-test
+    empty-fallback: REJECT
     url: http://www.gstatic.com/generate_204
     interval: 300
     tolerance: 100
@@ -55,6 +66,7 @@ proxy-groups:
     filter: '(?i)self\)'
   - name: ☁️ RackNerd
     type: url-test
+    empty-fallback: REJECT
     url: http://www.gstatic.com/generate_204
     interval: 300
     tolerance: 100
@@ -62,6 +74,7 @@ proxy-groups:
     filter: '(?i)self\)racknerd-'
   - name: ☁️ Yunyoo云悠
     type: url-test
+    empty-fallback: REJECT
     url: http://www.gstatic.com/generate_204
     interval: 300
     tolerance: 100
@@ -81,6 +94,7 @@ proxy-groups:
     type: select
     proxies:
       - 🇨🇳 台湾节点
+      - 🚀 节点选择
       - DIRECT
   - name: 📺 哔哩哔哩港澳台
     type: select
@@ -88,6 +102,9 @@ proxy-groups:
       - DIRECT
       - 🇭🇰 香港节点
       - 🇨🇳 台湾节点
+  - name: 📺 哔哩哔哩
+    type: select
+    proxies: [🎯 全球直连, 🇨🇳 台湾节点, 🇭🇰 香港节点]
   - name: 🌍 国外媒体
     type: select
     proxies:
@@ -127,6 +144,7 @@ proxy-groups:
   - name: 🎮 Steam平台
     type: select
     proxies:
+      - DIRECT
       - 🚀 节点选择
       - 🇭🇰 香港节点
       - 🇨🇳 台湾节点
@@ -134,7 +152,6 @@ proxy-groups:
       - 🇯🇵 日本节点
       - 🇺🇲 美国节点
       - 🇰🇷 韩国节点
-      - DIRECT
   - name: Ⓜ️ 微软服务
     type: select
     proxies:
@@ -148,24 +165,26 @@ proxy-groups:
       - 🇰🇷 韩国节点
   - name: 🤖 AI节点
     type: select
+    empty-fallback: REJECT
     use: [custom]
-    filter: '(?i)(\bai\b|openai|chatgpt|claude|gemini|copilot)'
+    filter: '(?i)((?:^|[^a-z])ai(?:[^a-z]|$)|openai|chatgpt|claude|gemini|copilot)'
   - name: 🤖 OpenAI
     type: select
-    proxies: [🚀 节点选择, 🤖 AI节点, 🇺🇲 美国节点, 🇨🇳 台湾节点, 🇸🇬 狮城节点, 🇯🇵 日本节点, 🇰🇷 韩国节点, 🇭🇰 香港节点, DIRECT]
+    proxies: [🤖 AI节点, 🚀 节点选择, 🇺🇲 美国节点, 🇨🇳 台湾节点, 🇸🇬 狮城节点, 🇯🇵 日本节点, 🇰🇷 韩国节点, 🇭🇰 香港节点, DIRECT]
   - name: ✨ ClaudeAI
     type: select
-    proxies: [🚀 节点选择, 🤖 AI节点, 🇺🇲 美国节点, 🇯🇵 日本节点, 🇸🇬 狮城节点]
+    proxies: [🤖 AI节点, 🚀 节点选择, 🇺🇲 美国节点, 🇯🇵 日本节点, 🇸🇬 狮城节点, 🇨🇳 台湾节点]
   - name: 💎 Gemini
     type: select
-    proxies: [🚀 节点选择, 🤖 AI节点, 🇺🇲 美国节点, 🇯🇵 日本节点, 🇸🇬 狮城节点]
+    proxies: [🤖 AI节点, 🚀 节点选择, 🇺🇲 美国节点, 🇯🇵 日本节点, 🇸🇬 狮城节点, 🇨🇳 台湾节点]
   - name: 💻 Copilot
     type: select
-    proxies: [🚀 节点选择, 🤖 AI节点, 🇺🇲 美国节点, 🇯🇵 日本节点, 🇸🇬 狮城节点]
+    proxies: [🤖 AI节点, 🚀 节点选择, 🇺🇲 美国节点, 🇯🇵 日本节点, 🇸🇬 狮城节点, 🇨🇳 台湾节点]
   - name: 🍎 苹果服务
     type: select
     proxies:
       - DIRECT
+      - 🚀 节点选择
       - 🇭🇰 香港节点
       - 🇨🇳 台湾节点
       - 🇸🇬 狮城节点
@@ -201,42 +220,53 @@ proxy-groups:
     interval: 600
     tolerance: 80
     use: [custom]
-    filter: '(?i)香港|HK'
+    empty-fallback: REJECT
+    filter: '(?i){{ $hk }}'
   - name: 🇨🇳 台湾节点
     type: url-test
     url: http://www.gstatic.com/generate_204
     interval: 600
     tolerance: 80
     use: [custom]
-    filter: '(?i)台湾|TW'
+    empty-fallback: REJECT
+    filter: '(?i){{ $tw }}'
   - name: 🇸🇬 狮城节点
     type: url-test
     url: http://www.gstatic.com/generate_204
     interval: 600
     tolerance: 80
     use: [custom]
-    filter: '(?i)新加坡|SG'
+    empty-fallback: REJECT
+    filter: '(?i){{ $sg }}'
   - name: 🇯🇵 日本节点
     type: url-test
     url: http://www.gstatic.com/generate_204
     interval: 600
     tolerance: 80
     use: [custom]
-    filter: '(?i)日本|JP'
+    empty-fallback: REJECT
+    filter: '(?i){{ $jp }}'
   - name: 🇰🇷 韩国节点
     type: url-test
     url: http://www.gstatic.com/generate_204
     interval: 600
     tolerance: 80
     use: [custom]
-    filter: '(?i)韩国|KR'
+    empty-fallback: REJECT
+    filter: '(?i){{ $kr }}'
   - name: 🇺🇲 美国节点
     type: url-test
     url: http://www.gstatic.com/generate_204
     interval: 600
     tolerance: 80
     use: [custom]
-    filter: '(?i)美国|US'
+    empty-fallback: REJECT
+    filter: '(?i){{ $us }}'
+  - name: 🌐 其他地区
+    type: select
+    use: [custom]
+    empty-fallback: REJECT
+    filter: '(?i)^(?!.*(?:{{ $hk }}|{{ $tw }}|{{ $sg }}|{{ $jp }}|{{ $kr }}|{{ $us }}|self\))).+$'
 rule-providers:
   LocalDirect:
     type: inline
@@ -420,6 +450,14 @@ rule-providers:
     interval: 86400
     proxy: DIRECT
     format: text
+  Bilibili:
+    type: http
+    behavior: classical
+    url: "https://{{ .GHProxyDomain }}/https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/Ruleset/Bilibili.list"
+    path: ./ruleset/Bilibili.txt
+    interval: 86400
+    proxy: DIRECT
+    format: text
   ProxyMedia:
     type: http
     behavior: classical
@@ -486,6 +524,7 @@ rules:
   - RULE-SET,TSDM,📺 天使动漫
   - RULE-SET,Bahamut,📺 巴哈姆特
   - RULE-SET,BilibiliHMT,📺 哔哩哔哩港澳台
+  - RULE-SET,Bilibili,📺 哔哩哔哩
   - RULE-SET,ProxyMedia,🌍 国外媒体
   - RULE-SET,ProxyLite,🚀 节点选择
   - RULE-SET,ChinaDomain,🎯 全球直连
