@@ -30,7 +30,8 @@ func render(root string, lite bool) ([]byte, error) {
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := t.Execute(&buf, map[string]string{"GHProxyDomain": "mirror.invalid", "SubURL": "https://sub.invalid/links.txt"}); err != nil {
+	// The converter only sees original nodes. Build chains after protocol filtering.
+	if err := t.Execute(&buf, map[string]string{"GHProxyDomain": "mirror.invalid", "SubURL": "https://sub.invalid/links.txt", "Expanded": "true"}); err != nil {
 		return nil, err
 	}
 	var p policy

@@ -153,7 +153,8 @@ func (h *Handler) handleNormalRuleset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var rendered bytes.Buffer
-	err = ruleset.Execute(&rendered, map[string]string{
+	err = ruleset.Execute(&rendered, map[string]any{
+		"HasAIChain":    service.HasAIChain(merged.Content),
 		"SubURL":        h.publicOrigin(r) + "/sub/links.txt",
 		"GHProxyDomain": h.cfg.GHProxyDomain,
 	})

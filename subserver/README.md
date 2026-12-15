@@ -73,6 +73,15 @@ rebuild; the traditional outputs use the remote `Normal*.ini` files.
 
 ## Development
 
+`🤖 AI节点` defaults to Yunyoo. Each fallback changes paths only within
+one landing server; RackNerd is opt-in. `ai-chain` creates two TCP copies
+in Ruleset. The expanded profiles use `service.ExpandedAI` after conversion
+to attach `dialer-proxy` (Mihomo) or `underlying-proxy` (Surfboard).
+Only original HK/JP/TW/SG airport nodes can be relays. Missing sites reject
+traffic instead of selecting a different exit. Existing saved choices take
+precedence over the defaults. Changing a server's upstream egress (e.g. WARP)
+can still change its public IP.
+
 Edit `internal/handler/templates/normal_ruleset.yaml.tmpl` for public groups and
 rule order. Run `go run ./cmd/renderini` from `subserver/` and review both
 generated `clash/config/Normal*.ini` files. `go test ./...` checks for drift.
