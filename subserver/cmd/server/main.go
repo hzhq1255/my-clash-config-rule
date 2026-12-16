@@ -30,7 +30,7 @@ func main() {
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel}))
 	slog.SetDefault(logger)
-	slog.Info("Starting Subserver", "version", "0.0.4")
+	slog.Info("Starting Subserver", "version", "0.0.7")
 
 	workDir := filepath.Join(".", "subconverter")
 	downloader := subconverter.NewDownloader(workDir, cfg.SubconverterVersion)
@@ -48,7 +48,7 @@ func main() {
 
 	h := handler.New(
 		cfg,
-		service.NewSubscriptionService(),
+		service.NewSubscriptionService(cfg),
 		service.NewNodeService(),
 		service.NewCFIPService(),
 		service.NewConverterService(subconverter.NewManager(binaryPath, workDir), workDir, cfg.FileCacheTTL),

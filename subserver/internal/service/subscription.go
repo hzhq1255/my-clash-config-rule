@@ -2,6 +2,7 @@ package service
 
 import (
 	"bufio"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -12,25 +13,82 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/hzhq1255/my-clash-config-rule/subserver/internal/config"
 	"github.com/hzhq1255/my-clash-config-rule/subserver/internal/model"
 )
 
 var excludeNodePattern = regexp.MustCompile(`流量|过期时间|地址|故障`)
 
-// SubscriptionService handles subscription operations.
+const (
+	retryInterval = time.Minute
+	maxSourceAge  = 24 * time.Hour
+)
+
+type sourceCache struct {
+	nodes     []string
+	userInfo  string
+	fetchedAt time.Time
+	retryAt   time.Time
+}
+
+// SubscriptionService keeps each configured source's last good response in memory.
 type SubscriptionService struct {
-	client *http.Client
+	client    *http.Client
+	userAgent string
+	ttl       time.Duration
+	mu        sync.Mutex
+	sources   map[string]sourceCache
 }
 
 // NewSubscriptionService creates a new subscription service.
-func NewSubscriptionService() *SubscriptionService {
+func NewSubscriptionService(cfg *config.Config) *SubscriptionService {
 	return &SubscriptionService{
-		client: &http.Client{
-			Timeout: 30 * time.Second,
-		},
+		client:    &http.Client{},
+		userAgent: cfg.SubscriptionUserAgent,
+		ttl:       time.Duration(cfg.SubCacheTTL) * time.Second,
+		sources:   make(map[string]sourceCache),
 	}
+}
+
+func (s *SubscriptionService) fetch(ctx context.Context, index int, address string) (sourceCache, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return sourceCache{}, fmt.Errorf("invalid source %d", index)
+	}
+	req.Header.Set("User-Agent", s.userAgent)
+	resp, err := s.client.Do(req)
+	if err != nil {
+		// Transport errors may include a credential-bearing subscription URL.
+		return sourceCache{}, fmt.Errorf("source %d request failed", index)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return sourceCache{}, fmt.Errorf("source %d HTTP %d", index, resp.StatusCode)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return sourceCache{}, fmt.Errorf("source %d read failed", index)
+	}
+	if decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(body))); err == nil {
+		body = decoded
+	}
+	var nodes []string
+	for _, node := range s.extractNodes(string(body)) {
+		unescaped, err := url.PathUnescape(node)
+		if err != nil {
+			unescaped = node
+		}
+		if !excludeNodePattern.MatchString(unescaped) {
+			nodes = append(nodes, s.processNode(node))
+		}
+	}
+	if len(nodes) == 0 {
+		return sourceCache{}, fmt.Errorf("source %d returned no usable nodes", index)
+	}
+	return sourceCache{nodes: nodes, userInfo: resp.Header.Get("Subscription-Userinfo"), fetchedAt: time.Now()}, nil
 }
 
 // MergeSubContent merges direct subscription contents from configured URLs.
@@ -39,52 +97,40 @@ func (s *SubscriptionService) MergeSubContent(subURLs []string, extendNodes []st
 		return nil, fmt.Errorf("no subscription URLs configured")
 	}
 
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Reserve time for later sources and rendering within the server's 30s deadline.
+	deadline := time.Now().Add(15 * time.Second)
 	var nodeList []string
 	var userInfo string
+	var degraded, stale bool
 
 	for i, subURL := range subURLs {
-		req, err := http.NewRequest(http.MethodGet, subURL, nil)
-		if err != nil {
-			slog.Error("Create subscription request failed", "source", i)
-			continue
-		}
-
-		resp, err := s.client.Do(req)
-		if err != nil {
-			slog.Error("Get subscription failed", "source", i)
-			continue
-		}
-
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			resp.Body.Close()
-			slog.Warn("Subscription HTTP error", "source", i, "status", resp.StatusCode)
-			continue
-		}
-
-		body, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if err != nil {
-			slog.Error("Read subscription failed", "source", i)
-			continue
-		}
-
-		decodedBody, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(body)))
-		if err != nil {
-			decodedBody = body
-		}
-
-		before := len(nodeList)
-		for _, node := range s.extractNodes(string(decodedBody)) {
-			unescaped, err := url.PathUnescape(node)
+		entry := s.sources[subURL]
+		now := time.Now()
+		if now.Sub(entry.fetchedAt) >= s.ttl && !now.Before(entry.retryAt) {
+			budget := time.Until(deadline) / time.Duration(len(subURLs)-i)
+			ctx, cancel := context.WithTimeout(context.Background(), budget)
+			fresh, err := s.fetch(ctx, i, subURL)
+			cancel()
 			if err != nil {
-				unescaped = node
+				entry.retryAt = time.Now().Add(retryInterval)
+				slog.Warn("Subscription refresh failed", "error", err)
+			} else {
+				entry = fresh
 			}
-			if !excludeNodePattern.MatchString(unescaped) {
-				nodeList = append(nodeList, s.processNode(node))
-			}
+			s.sources[subURL] = entry
 		}
-		if len(nodeList) > before && userInfo == "" {
-			userInfo = resp.Header.Get("Subscription-Userinfo")
+		if !entry.retryAt.IsZero() {
+			degraded = true
+			if time.Since(entry.fetchedAt) >= maxSourceAge {
+				continue
+			}
+			stale = true
+		}
+		nodeList = append(nodeList, entry.nodes...)
+		if userInfo == "" {
+			userInfo = entry.userInfo
 		}
 	}
 
@@ -107,6 +153,8 @@ func (s *SubscriptionService) MergeSubContent(subURLs []string, extendNodes []st
 	return &model.SubscriptionContent{
 		Content:              base64.StdEncoding.EncodeToString([]byte(mergedContent)),
 		SubscriptionUserinfo: userInfo,
+		Degraded:             degraded,
+		Stale:                stale,
 	}, nil
 }
 

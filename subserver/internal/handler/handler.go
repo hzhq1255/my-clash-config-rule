@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"text/template"
 	"time"
 
@@ -29,11 +28,6 @@ var normalRulesetTemplate string
 
 var ruleset = template.Must(template.New("normal_ruleset").Parse(normalRulesetTemplate))
 
-type cachedSubscription struct {
-	value     *model.SubscriptionContent
-	expiresAt time.Time
-}
-
 // Handler holds dependencies for HTTP handlers.
 type Handler struct {
 	cfg                 *config.Config
@@ -41,9 +35,6 @@ type Handler struct {
 	nodeService         *service.NodeService
 	cfIPService         *service.CFIPService
 	converterService    *service.ConverterService
-
-	cacheMu          sync.Mutex
-	subscriptionData *cachedSubscription
 }
 
 // New creates a new handler.
@@ -72,6 +63,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("/sub/normal-ruleset.yaml", h.handleNormalRuleset)
 	mux.HandleFunc("/sub/convert_cf_better_ips", h.handleConvertCFIPs)
 	mux.HandleFunc("/health", h.handleHealth)
+	mux.HandleFunc("/health/subscription", h.handleSubscriptionHealth)
 	return mux
 }
 
@@ -84,15 +76,31 @@ func (h *Handler) handleHealth(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("OK"))
 }
 
+func (h *Handler) handleSubscriptionHealth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	merged := h.getMergedSubscription(w)
+	if merged == nil {
+		return
+	}
+	if merged.Degraded {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": w.Header().Get("X-Subscription-Status")})
+}
+
 func (h *Handler) handleLinks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.NotFound(w, r)
 		return
 	}
 
-	merged, err := h.getMergedSubscription()
-	if err != nil {
-		h.writeJSONError(w, http.StatusInternalServerError, err)
+	merged := h.getMergedSubscription(w)
+	if merged == nil {
 		return
 	}
 
@@ -146,14 +154,13 @@ func (h *Handler) handleNormalRuleset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	merged, err := h.getMergedSubscription()
-	if err != nil {
-		h.writeJSONError(w, http.StatusInternalServerError, err)
+	merged := h.getMergedSubscription(w)
+	if merged == nil {
 		return
 	}
 
 	var rendered bytes.Buffer
-	err = ruleset.Execute(&rendered, map[string]any{
+	err := ruleset.Execute(&rendered, map[string]any{
 		"HasAIChain":    service.HasAIChain(merged.Content),
 		"SubURL":        h.publicOrigin(r) + "/sub/links.txt",
 		"GHProxyDomain": h.cfg.GHProxyDomain,
@@ -233,9 +240,8 @@ func (h *Handler) handleConvertedFile(w http.ResponseWriter, r *http.Request, op
 		return
 	}
 
-	merged, err := h.getMergedSubscription()
-	if err != nil {
-		h.writeJSONError(w, http.StatusInternalServerError, err)
+	merged := h.getMergedSubscription(w)
+	if merged == nil {
 		return
 	}
 
@@ -282,25 +288,24 @@ func (h *Handler) handleConvertedFile(w http.ResponseWriter, r *http.Request, op
 	_, _ = w.Write(zipped)
 }
 
-func (h *Handler) getMergedSubscription() (*model.SubscriptionContent, error) {
-	h.cacheMu.Lock()
-	defer h.cacheMu.Unlock()
-
-	now := time.Now()
-	if h.subscriptionData != nil && now.Before(h.subscriptionData.expiresAt) {
-		return h.subscriptionData.value, nil
-	}
-
+func (h *Handler) getMergedSubscription(w http.ResponseWriter) *model.SubscriptionContent {
 	merged, err := h.subscriptionService.MergeSubContent(splitSubscriptionURLs(h.cfg.SubscriptionURLs), splitExtendNodes(h.cfg.ExtendSubNodes))
 	if err != nil {
-		return nil, err
+		w.Header().Set("X-Subscription-Status", "unavailable")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"status":"unavailable"}`))
+		return nil
 	}
-
-	h.subscriptionData = &cachedSubscription{
-		value:     merged,
-		expiresAt: now.Add(time.Duration(h.cfg.SubCacheTTL) * time.Second),
+	status := "fresh"
+	if merged.Stale {
+		status = "stale"
+	} else if merged.Degraded {
+		status = "partial"
 	}
-	return merged, nil
+	w.Header().Set("X-Subscription-Status", status)
+	return merged
 }
 
 func splitExtendNodes(raw string) []string {

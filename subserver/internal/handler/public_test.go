@@ -8,12 +8,62 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hzhq1255/my-clash-config-rule/subserver/internal/config"
 	"github.com/hzhq1255/my-clash-config-rule/subserver/internal/service"
 	"gopkg.in/yaml.v3"
 )
+
+func TestSubscriptionHealth(t *testing.T) {
+	var calls atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.UserAgent() != "mihomo/1.19.34" {
+			t.Error("unexpected upstream User-Agent")
+		}
+		if calls.Add(1) == 1 {
+			io.WriteString(w, "trojan://demo@example.org:443#test")
+			return
+		}
+		http.Error(w, "private upstream message", http.StatusForbidden)
+	}))
+	defer up.Close()
+	t.Setenv("SUBSCRIPTION_URLS", up.URL+"/secret")
+	t.Setenv("SUBSCRIPTION_USER_AGENT", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.SubCacheTTL = 0
+	h := New(cfg, service.NewSubscriptionService(cfg), nil, nil, nil).Routes()
+	check := func(path string, code int, status string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("User-Agent", "browser")
+		h.ServeHTTP(w, req)
+		if w.Code != code || w.Header().Get("X-Subscription-Status") != status {
+			t.Fatalf("%s: %d %v", path, w.Code, w.Header())
+		}
+		if strings.Contains(w.Body.String(), "private") || strings.Contains(w.Body.String(), "secret") {
+			t.Fatal("exposed upstream data")
+		}
+	}
+	check("/health", 200, "")
+	check("/health/subscription", 200, "fresh")
+	check("/sub/links.txt", 200, "stale")
+	check("/health/subscription", 503, "stale")
+	check("/sub/normal-ruleset.yaml", 200, "stale")
+	h = New(cfg, service.NewSubscriptionService(cfg), nil, nil, nil).Routes()
+	for _, path := range []string{"/sub/links.txt", "/sub/normal.yaml", "/sub/surfboard.txt", "/sub/normal-ruleset.yaml", "/health/subscription"} {
+		check(path, 503, "unavailable")
+	}
+	check("/health", 200, "")
+	if calls.Load() != 3 {
+		t.Fatalf("unexpected upstream calls: %d", calls.Load())
+	}
+}
 
 func TestPublicSubscription(t *testing.T) {
 	const usage = "upload=2; download=9; total=100"
@@ -30,11 +80,11 @@ func TestPublicSubscription(t *testing.T) {
 	}))
 	defer up.Close()
 	cfg := &config.Config{SubscriptionURLs: up.URL + "/err\n" + up.URL, SubCacheTTL: 300, PublicOrigin: "https://sub.example", GHProxyDomain: "gh.example"}
-	h := New(cfg, service.NewSubscriptionService(), nil, nil, nil).Routes()
+	h := New(cfg, service.NewSubscriptionService(cfg), nil, nil, nil).Routes()
 	get := func(path string) []byte {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "http://internal/sub/"+path, nil))
-		if w.Code != 200 || w.Header().Get("Subscription-Userinfo") != usage {
+		if w.Code != 200 || w.Header().Get("Subscription-Userinfo") != usage || w.Header().Get("X-Subscription-Status") != "partial" {
 			t.Fatalf("%s status=%d userinfo=%q", path, w.Code, w.Header().Get("Subscription-Userinfo"))
 		}
 		return w.Body.Bytes()

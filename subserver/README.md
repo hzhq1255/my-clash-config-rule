@@ -38,6 +38,7 @@ docker run -d \
 | `PUBLIC_ORIGIN` | No | `https://` + request host | Public HTTPS origin for Surfboard updates and Mihomo node downloads. Set explicitly behind a reverse proxy, e.g. `https://sub.example.com`. |
 | `LOG_LEVEL` | No | info | Log level (debug/info) |
 | `SUBSCRIPTION_URLS` | Yes | - | One or more direct subscription URLs, separated by newlines |
+| `SUBSCRIPTION_USER_AGENT` | No | `mihomo/1.19.34` | Single-line User-Agent for upstream subscription requests only. Client headers are not forwarded. |
 | `EXTEND_SUB_NODES` | No | - | Additional nodes to prepend |
 | `GHPROXY_DOMAIN` | No | ghp.ci | GitHub proxy domain |
 | `SUBCONVERTER_VERSION` | No | v0.9.2 | Subconverter version |
@@ -60,13 +61,25 @@ Deprecated but still parsed:
 | `/sub/normal.yaml` | GET | Expanded Clash configuration (`?lite=true` for fewer rules) |
 | `/sub/surfboard.txt` | GET | Surfboard fallback (`?lite=true` supported); only nodes exported by the converter are available |
 | `/sub/convert_cf_better_ips` | GET | CF better IPs conversion |
-| `/health` | GET | Health check |
+| `/health` | GET | Process liveness; never contacts subscription sources |
+| `/health/subscription` | GET | Source health using the same cache and refresh cooldown as downloads; does not run the converter |
 
 The four subscription routes forward the first nonempty `Subscription-Userinfo`
 header from an upstream that returned usable nodes. This is not a sum of
 multiple plans. Extra self-hosted nodes do not contribute usage.
 
-The merged node list is cached for 5 minutes. Each converted variant is reused
+Each source is cached in memory for 5 minutes. After a failed refresh, requests
+reuse its last usable nodes and metadata for at most 24 hours **from the last
+success**. The next request after a 60-second cooldown retries that source.
+Restarting the process clears this cache.
+
+`X-Subscription-Status` reports `fresh`, `stale` (using older data), `partial`
+(some sources unavailable, no stale data used), or `unavailable`. The source
+health endpoint returns JSON `{"status":"fresh"}` with HTTP 200, or the other
+states with HTTP 503. Downloads still work while stale or partial. If no
+source is usable, downloads return 503 rather than a self-only subscription.
+
+Each converted variant is reused
 for up to 24 hours unless the merged content changes. Surfboard update headers
 are added per request. Changes to the embedded Mihomo template require a
 rebuild; the traditional outputs use the remote `Normal*.ini` files.
