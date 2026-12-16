@@ -67,4 +67,6 @@ type WSOptions struct {
 type SubscriptionContent struct {
 	Content              string
 	SubscriptionUserinfo string
+	Degraded             bool
+	Stale                bool
 }

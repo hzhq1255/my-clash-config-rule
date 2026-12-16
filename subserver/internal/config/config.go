@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config holds all configuration from environment variables
@@ -20,8 +21,9 @@ type Config struct {
 	ZCSSRDomain     string
 
 	// Subscription source
-	SubscriptionURLs string
-	ExtendSubNodes   string
+	SubscriptionURLs      string
+	SubscriptionUserAgent string
+	ExtendSubNodes        string
 
 	// GitHub proxy
 	GHProxyDomain string
@@ -74,6 +76,13 @@ func Load() (*Config, error) {
 	cfg.SubscriptionURLs = os.Getenv("SUBSCRIPTION_URLS")
 	if cfg.SubscriptionURLs == "" {
 		return nil, errors.New("SUBSCRIPTION_URLS is required")
+	}
+	cfg.SubscriptionUserAgent = strings.TrimSpace(os.Getenv("SUBSCRIPTION_USER_AGENT"))
+	if cfg.SubscriptionUserAgent == "" {
+		cfg.SubscriptionUserAgent = "mihomo/1.19.34"
+	}
+	if strings.ContainsAny(cfg.SubscriptionUserAgent, "\r\n") {
+		return nil, errors.New("SUBSCRIPTION_USER_AGENT must be a single line")
 	}
 
 	cfg.ExtendSubNodes = os.Getenv("EXTEND_SUB_NODES")

@@ -48,7 +48,8 @@ printf '[Proxy]\nUS = trojan,example.org,443\n[Rule]\nFINAL,US\n' > "$out"
 		t.Fatal(err)
 	}
 	svc := service.NewConverterService(subconverter.NewManager(bin, dir), dir, 86400)
-	h := New(&config.Config{SubscriptionURLs: up.URL}, service.NewSubscriptionService(), nil, nil, svc).Routes()
+	cfg := &config.Config{SubscriptionURLs: up.URL}
+	h := New(cfg, service.NewSubscriptionService(cfg), nil, nil, svc).Routes()
 	check := func(host, path string) {
 		t.Helper()
 		w := httptest.NewRecorder()

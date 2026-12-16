@@ -21,6 +21,7 @@ services:
       # - ZCSSR_DOMAIN=${ZCSSR_DOMAIN}
 
       # Optional subscription settings
+      - SUBSCRIPTION_USER_AGENT=${SUBSCRIPTION_USER_AGENT:-mihomo/1.19.34}
       # - EXTEND_SUB_NODES=
 
       # GitHub proxy (for raw.githubusercontent.com access)
