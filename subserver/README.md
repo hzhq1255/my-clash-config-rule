@@ -90,6 +90,10 @@ rebuild; the traditional outputs use the remote `Normal*.ini` files.
 one landing server; RackNerd is opt-in. `ai-chain` creates two TCP copies
 in Ruleset. The expanded profiles use `service.ExpandedAI` after conversion
 to attach `dialer-proxy` (Mihomo) or `underlying-proxy` (Surfboard).
+Mihomo checks AI paths every 30 seconds, allowing 1500 ms for direct
+connections and 2500 ms for chains. Normal and Lite put chain copies in
+inline providers so each path has its own timeout. Surfboard uses a shared
+3-second timeout for each site's fallback group.
 Only original HK/JP/TW/SG airport nodes can be relays. Missing sites reject
 traffic instead of selecting a different exit. Existing saved choices take
 precedence over the defaults. Changing a server's upstream egress (e.g. WARP)

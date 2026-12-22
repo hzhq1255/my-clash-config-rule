@@ -9,28 +9,36 @@ import (
 )
 
 // A filtered Mihomo provider cannot initialize with zero matching proxies.
-func HasAIChain(subscription string) bool {
+func AIProviders(subscription string) (direct, chain bool) {
 	raw, err := base64.StdEncoding.DecodeString(subscription)
 	if err != nil {
-		return false
+		return false, false
 	}
 	for _, link := range strings.Split(string(raw), "\n") {
-		if strings.HasPrefix(link, "vless://") {
-			if u, err := url.Parse(link); err == nil && u.Fragment == yTLS {
-				return true
+		if strings.HasPrefix(link, "vless://") || strings.HasPrefix(link, "hysteria2://") || strings.HasPrefix(link, "hy2://") {
+			u, err := url.Parse(link)
+			if err != nil {
+				continue
+			}
+			if u.Scheme == "vless" && u.Fragment == yTLS {
+				return true, true
+			}
+			if u.Scheme != "vless" && u.Fragment == yHy {
+				direct = true
 			}
 		} else if strings.HasPrefix(link, "vmess://") {
 			if v, err := NewNodeService().ParseVmessNode(link); err == nil && v.Ps == rnWS {
-				return true
+				return true, true
 			}
 		}
 	}
-	return false
+	return direct, false
 }
 
 const (
 	AISelector  = "🤖 AI节点"
 	AIRelay     = "🔗 AI中转前置"
+	AIAutoRelay = "♻️ AI自动中转"
 	chainPrefix = "[链] "
 	yHy         = "(ai|self)yunyoo-hysteria2"
 	yTLS        = "(ai|self)yunyoo-vless"
@@ -46,9 +54,8 @@ type AIGroup struct {
 // Expanded profiles need concrete proxy names after subconverter has dropped
 // incompatible protocols. Never fall through to a different host on failure.
 func ExpandedAI(nodes map[string]string, groups map[string][]string) ([]AIGroup, map[string]string, error) {
-	const auto = "♻️ AI自动中转"
-	relay := AIGroup{Name: AIRelay, Members: []string{auto}}
-	pool := AIGroup{Name: auto, Interval: 120}
+	relay := AIGroup{Name: AIRelay, Members: []string{AIAutoRelay}}
+	pool := AIGroup{Name: AIAutoRelay, Interval: 120}
 	seen := make(map[string]bool)
 	for _, region := range []string{"🇭🇰 香港节点", "🇯🇵 日本节点", "🇨🇳 台湾节点", "🇸🇬 狮城节点"} {
 		for _, n := range groups[region] {
@@ -69,7 +76,7 @@ func ExpandedAI(nodes map[string]string, groups map[string][]string) ([]AIGroup,
 		{"🛡️ AI · Yunyoo", yTLS, "vless"},
 		{"🛡️ AI · RackNerd", rnWS, "vmess"},
 	} {
-		g := AIGroup{Name: site.name, Interval: 60}
+		g := AIGroup{Name: site.name, Interval: 30}
 		if site.tcp == yTLS && nodes[yHy] == "hysteria2" {
 			g.Members = append(g.Members, yHy)
 		}

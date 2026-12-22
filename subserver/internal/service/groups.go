@@ -29,20 +29,23 @@ func EmptyGroups(groups map[string][]string, empty map[string]bool) {
 // proxies: [DIRECT]. Our templates never define a DIRECT-only group.
 func cleanClashGroups(raw []byte) ([]byte, error) {
 	type group struct {
-		Name     string
-		Type     string
-		Proxies  []string
-		URL      string               `yaml:"url,omitempty"`
-		Interval int                  `yaml:"interval,omitempty"`
-		Timeout  int                  `yaml:"timeout,omitempty"`
-		Lazy     *bool                `yaml:"lazy,omitempty"`
-		Other    map[string]yaml.Node `yaml:",inline"`
+		Name           string
+		Type           string
+		Proxies        []string
+		URL            string               `yaml:"url,omitempty"`
+		Interval       int                  `yaml:"interval,omitempty"`
+		Timeout        int                  `yaml:"timeout,omitempty"`
+		MaxFailedTimes int                  `yaml:"max-failed-times,omitempty"`
+		Use            []string             `yaml:"use,omitempty"`
+		Lazy           *bool                `yaml:"lazy,omitempty"`
+		Other          map[string]yaml.Node `yaml:",inline"`
 	}
 	var profile struct {
-		Proxies []map[string]any `yaml:"proxies,omitempty"`
-		Groups  []group          `yaml:"proxy-groups"`
-		Rules   []string
-		Other   map[string]yaml.Node `yaml:",inline"`
+		Providers map[string]any   `yaml:"proxy-providers,omitempty"`
+		Proxies   []map[string]any `yaml:"proxies,omitempty"`
+		Groups    []group          `yaml:"proxy-groups"`
+		Rules     []string
+		Other     map[string]yaml.Node `yaml:",inline"`
 	}
 	if err := yaml.Unmarshal(raw, &profile); err != nil || len(profile.Groups) == 0 {
 		return nil, errors.New("invalid converted Clash profile")
@@ -86,12 +89,15 @@ func cleanClashGroups(raw []byte) ([]byte, error) {
 			if err != nil {
 				return nil, err
 			}
+			// Keep the direct members in proxies (checked first). A separate
+			// inline provider gives the last hop its own handshake budget.
+			byAlias := make(map[string]map[string]any)
 			for _, p := range profile.Proxies {
 				name, _ := p["name"].(string)
 				if alias, ok := chains[name]; ok {
 					clone := maps.Clone(p)
 					clone["name"], clone["dialer-proxy"] = alias, AIRelay
-					profile.Proxies = append(profile.Proxies, clone)
+					byAlias[alias] = clone
 				}
 			}
 			for _, a := range ai {
@@ -100,6 +106,24 @@ func cleanClashGroups(raw []byte) ([]byte, error) {
 					item.Type = "fallback"
 					item.URL = "https://www.gstatic.com/generate_204"
 					item.Timeout, item.Interval, item.Lazy = 5000, a.Interval, new(bool)
+					if a.Name != AIAutoRelay {
+						item.Timeout, item.MaxFailedTimes = 1500, 2
+					}
+				}
+				last := len(item.Proxies) - 1
+				if chain, ok := byAlias[item.Proxies[last]]; ok {
+					key := "ai-chain-" + strings.TrimPrefix(item.Proxies[last], chainPrefix+"(ai|self)")
+					if profile.Providers == nil {
+						profile.Providers = make(map[string]any)
+					}
+					if _, exists := profile.Providers[key]; exists {
+						return nil, errors.New("duplicate AI chain provider")
+					}
+					profile.Providers[key] = map[string]any{
+						"type": "inline", "payload": []map[string]any{chain},
+						"health-check": map[string]any{"enable": true, "url": item.URL, "interval": a.Interval, "timeout": 2500, "lazy": false},
+					}
+					item.Proxies, item.Use = item.Proxies[:last], []string{key}
 				}
 				kept = append(kept, item)
 			}

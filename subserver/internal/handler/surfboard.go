@@ -95,7 +95,11 @@ func surfboardResponse(raw []byte, updateURL string) ([]byte, error) {
 					if g.Interval == 0 {
 						kept = append(kept, g.Name+" = select,"+members)
 					} else {
-						kept = append(kept, fmt.Sprintf("%s = fallback,%s,url=http://www.gstatic.com/generate_204,interval=%d,timeout=5", g.Name, members, g.Interval))
+						timeout := 3 // shared whole-second budget for both paths
+						if g.Name == service.AIAutoRelay {
+							timeout = 5
+						}
+						kept = append(kept, fmt.Sprintf("%s = fallback,%s,url=http://www.gstatic.com/generate_204,interval=%d,timeout=%d", g.Name, members, g.Interval, timeout))
 					}
 				}
 				continue

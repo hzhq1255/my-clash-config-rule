@@ -189,7 +189,60 @@ func TestSurfboardAIChain(t *testing.T) {
 	got, err := surfboardResponse(raw, "https://example.org/sub/surfboard.txt")
 	if err != nil || bytes.Count(got, []byte("underlying-proxy=")) != 1 ||
 		!bytes.Contains(got, []byte("[链] "+node+" = vless,example.org,443,tls=true,underlying-proxy=🔗 AI中转前置")) ||
-		!bytes.Contains(got, []byte("🛡️ AI · Yunyoo = fallback,"+node+",[链] "+node+",url=http://")) {
+		!bytes.Contains(got, []byte("🛡️ AI · Yunyoo = fallback,"+node+",[链] "+node+",url=http://www.gstatic.com/generate_204,interval=30,timeout=3")) {
 		t.Fatalf("invalid chain %s %v", got, err)
+	}
+}
+
+func TestRulesetAIHealthChecks(t *testing.T) {
+	for _, chain := range []bool{false, true} {
+		var buf bytes.Buffer
+		if err := ruleset.Execute(&buf, map[string]any{"HasAIDirect": true, "HasAIChain": chain, "SubURL": "https://example.org/sub", "GHProxyDomain": "mirror.invalid"}); err != nil {
+			t.Fatal(err)
+		}
+		var cfg struct {
+			Providers map[string]struct {
+				Check struct {
+					Interval, Timeout int
+					Lazy              *bool
+					Enable            bool
+					URL               string
+				} `yaml:"health-check"`
+			} `yaml:"proxy-providers"`
+			Groups []struct {
+				Name, URL string
+				Use       []string
+				Failures  int `yaml:"max-failed-times"`
+			} `yaml:"proxy-groups"`
+		}
+		if err := yaml.Unmarshal(buf.Bytes(), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		want := "ai-direct"
+		if chain {
+			want += ",ai-chain"
+		}
+		if _, ok := cfg.Providers["ai-chain"]; ok != chain || cfg.Providers["custom"].Check.Interval != 300 {
+			t.Fatal("unexpected providers")
+		}
+		count := 0
+		for _, g := range cfg.Groups {
+			if !strings.HasPrefix(g.Name, "🛡️ AI · ") {
+				continue
+			}
+			count++
+			if strings.Join(g.Use, ",") != want || g.Failures != 2 {
+				t.Fatalf("unexpected group %+v", g)
+			}
+			for i, name := range g.Use {
+				h := cfg.Providers[name].Check
+				if !h.Enable || h.URL != g.URL || h.Interval != 30 || h.Timeout != 1500+i*1000 || h.Lazy == nil || *h.Lazy {
+					t.Fatalf("unexpected check %+v", h)
+				}
+			}
+		}
+		if count != 2 {
+			t.Fatal("missing AI groups")
+		}
 	}
 }

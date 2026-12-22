@@ -160,8 +160,10 @@ func (h *Handler) handleNormalRuleset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var rendered bytes.Buffer
+	direct, chain := service.AIProviders(merged.Content)
 	err := ruleset.Execute(&rendered, map[string]any{
-		"HasAIChain":    service.HasAIChain(merged.Content),
+		"HasAIDirect":   direct,
+		"HasAIChain":    chain,
 		"SubURL":        h.publicOrigin(r) + "/sub/links.txt",
 		"GHProxyDomain": h.cfg.GHProxyDomain,
 	})

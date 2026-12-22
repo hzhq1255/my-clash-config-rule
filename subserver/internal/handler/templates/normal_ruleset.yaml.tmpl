@@ -27,6 +27,23 @@ proxy-providers:
       enable: true
       url: http://www.gstatic.com/generate_204
       interval: 300
+  {{- if .HasAIDirect }}
+  ai-direct:
+    type: http
+    url: {{ printf "%q" .SubURL }}
+    path: ./providers/ai-direct.yaml
+    interval: 86400
+    filter: '^\(ai\|self\)(yunyoo-hysteria2|yunyoo-vless|racknerd-vmess)$'
+    override:
+      down: "50 Mbps"
+      up: "10 Mbps"
+    health-check:
+      enable: true
+      lazy: false
+      url: https://www.gstatic.com/generate_204
+      interval: 30
+      timeout: 1500
+  {{- end }}
   {{- if .HasAIChain }}
   ai-chain:
     type: http
@@ -41,8 +58,8 @@ proxy-providers:
       enable: true
       lazy: false
       url: https://www.gstatic.com/generate_204
-      interval: 60
-      timeout: 5000
+      interval: 30
+      timeout: 2500
   {{- end }}
 proxy-groups:
   - name: 🚀 节点选择
@@ -184,21 +201,23 @@ proxy-groups:
   {{- if not .Expanded }}
   - name: 🛡️ AI · Yunyoo
     type: fallback
-    use: [custom{{ if .HasAIChain }}, ai-chain{{ end }}]
+    use: [{{ if .HasAIDirect }}ai-direct{{ else }}custom{{ end }}{{ if .HasAIChain }}, ai-chain{{ end }}]
     filter: '^\(ai\|self\)yunyoo-hysteria2$`^\(ai\|self\)yunyoo-vless$`^\[链\] \(ai\|self\)yunyoo-vless$'
     empty-fallback: REJECT
     url: https://www.gstatic.com/generate_204
-    interval: 60
-    timeout: 5000
+    interval: 30
+    timeout: 1500
+    max-failed-times: 2
     lazy: false
   - name: 🛡️ AI · RackNerd
     type: fallback
-    use: [custom{{ if .HasAIChain }}, ai-chain{{ end }}]
+    use: [{{ if .HasAIDirect }}ai-direct{{ else }}custom{{ end }}{{ if .HasAIChain }}, ai-chain{{ end }}]
     filter: '^(\[链\] )?\(ai\|self\)racknerd-vmess$'
     empty-fallback: REJECT
     url: https://www.gstatic.com/generate_204
-    interval: 60
-    timeout: 5000
+    interval: 30
+    timeout: 1500
+    max-failed-times: 2
     lazy: false
   - name: 🔗 AI中转前置
     type: select
