@@ -95,6 +95,15 @@ traffic instead of selecting a different exit. Existing saved choices take
 precedence over the defaults. Changing a server's upstream egress (e.g. WARP)
 can still change its public IP.
 
+Mihomo checks use HTTPS and require a 204 response. Ruleset groups share
+the `custom` provider's 300-second checks (5-second timeout), including
+direct AI nodes and relay candidates. `ai-chain` checks the separate chained
+paths every 120 seconds (8-second timeout). Both providers skip idle rounds.
+Normal and Lite keep explicit proxy lists, so checks remain per group and
+can overlap. They use lazy checks, with 60 seconds for AI sites and 300
+seconds for the relay pool. Surfboard keeps its existing HTTP probe format
+and also uses the 300-second relay interval.
+
 Edit `internal/handler/templates/normal_ruleset.yaml.tmpl` for public groups and
 rule order. Run `go run ./cmd/renderini` from `subserver/` and review both
 generated `clash/config/Normal*.ini` files. `go test ./...` checks for drift.
