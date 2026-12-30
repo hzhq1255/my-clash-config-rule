@@ -29,14 +29,16 @@ func EmptyGroups(groups map[string][]string, empty map[string]bool) {
 // proxies: [DIRECT]. Our templates never define a DIRECT-only group.
 func cleanClashGroups(raw []byte) ([]byte, error) {
 	type group struct {
-		Name     string
-		Type     string
-		Proxies  []string
-		URL      string               `yaml:"url,omitempty"`
-		Interval int                  `yaml:"interval,omitempty"`
-		Timeout  int                  `yaml:"timeout,omitempty"`
-		Lazy     *bool                `yaml:"lazy,omitempty"`
-		Other    map[string]yaml.Node `yaml:",inline"`
+		Name           string
+		Type           string
+		Proxies        []string
+		URL            string               `yaml:"url,omitempty"`
+		Interval       int                  `yaml:"interval,omitempty"`
+		Timeout        int                  `yaml:"timeout,omitempty"`
+		Lazy           *bool                `yaml:"lazy,omitempty"`
+		ExpectedStatus string               `yaml:"expected-status,omitempty"`
+		MaxFailedTimes int                  `yaml:"max-failed-times,omitempty"`
+		Other          map[string]yaml.Node `yaml:",inline"`
 	}
 	var profile struct {
 		Proxies []map[string]any `yaml:"proxies,omitempty"`
@@ -61,9 +63,6 @@ func cleanClashGroups(raw []byte) ([]byte, error) {
 		delete(members, AISelector)
 	}
 	EmptyGroups(members, empty)
-	if len(empty) == 0 && !hasAI {
-		return raw, nil
-	}
 	for _, rule := range profile.Rules {
 		fields := strings.Split(rule, ",")
 		i := len(fields) - 1
@@ -98,8 +97,7 @@ func cleanClashGroups(raw []byte) ([]byte, error) {
 				item := group{Name: a.Name, Type: "select", Proxies: a.Members}
 				if a.Interval > 0 {
 					item.Type = "fallback"
-					item.URL = "https://www.gstatic.com/generate_204"
-					item.Timeout, item.Interval, item.Lazy = 5000, a.Interval, new(bool)
+					item.Timeout, item.Interval, item.MaxFailedTimes = 5000, a.Interval, 2
 				}
 				kept = append(kept, item)
 			}
@@ -112,5 +110,14 @@ func cleanClashGroups(raw []byte) ([]byte, error) {
 		kept = append(kept, g)
 	}
 	profile.Groups = kept
+	for i := range profile.Groups {
+		g := &profile.Groups[i]
+		if g.Type == "fallback" || g.Type == "url-test" {
+			g.URL = "https://www.gstatic.com/generate_204"
+			g.ExpectedStatus = "204"
+			lazy := true
+			g.Lazy = &lazy
+		}
+	}
 	return yaml.Marshal(profile)
 }

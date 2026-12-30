@@ -25,8 +25,11 @@ proxy-providers:
         - '(select(.name | test("self[)]racknerd-ss$")) | .["plugin-opts"].mux) = false'
     health-check:
       enable: true
-      url: http://www.gstatic.com/generate_204
+      lazy: true
+      url: https://www.gstatic.com/generate_204
+      expected-status: "204"
       interval: 300
+      timeout: 5000
   {{- if .HasAIChain }}
   ai-chain:
     type: http
@@ -39,10 +42,11 @@ proxy-providers:
       dialer-proxy: 🔗 AI中转前置
     health-check:
       enable: true
-      lazy: false
+      lazy: true
       url: https://www.gstatic.com/generate_204
-      interval: 60
-      timeout: 5000
+      expected-status: "204"
+      interval: 120
+      timeout: 8000
   {{- end }}
 proxy-groups:
   - name: 🚀 节点选择
@@ -59,11 +63,14 @@ proxy-groups:
       - 🇰🇷 韩国节点
       - 🌐 其他地区
       - DIRECT
+  {{- /* Only subconverter needs group probes. Mihomo inherits the provider URL. */}}
   - name: ♻️ 自动选择
     type: url-test
     empty-fallback: REJECT
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 300
+    {{- end }}
     tolerance: 80
     use: [custom]
   - name: 🚀 手动切换
@@ -77,24 +84,30 @@ proxy-groups:
   - name: ⚡ 自建测速
     type: url-test
     empty-fallback: REJECT
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 300
+    {{- end }}
     tolerance: 100
     use: [custom]
     filter: '(?i)self\)'
   - name: ☁️ RackNerd
     type: url-test
     empty-fallback: REJECT
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 300
+    {{- end }}
     tolerance: 100
     use: [custom]
     filter: '(?i)self\)racknerd-'
   - name: ☁️ Yunyoo云悠
     type: url-test
     empty-fallback: REJECT
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 300
+    {{- end }}
     tolerance: 100
     use: [custom]
     filter: '(?i)self\)yunyoo-'
@@ -187,19 +200,15 @@ proxy-groups:
     use: [custom{{ if .HasAIChain }}, ai-chain{{ end }}]
     filter: '^\(ai\|self\)yunyoo-hysteria2$`^\(ai\|self\)yunyoo-vless$`^\[链\] \(ai\|self\)yunyoo-vless$'
     empty-fallback: REJECT
-    url: https://www.gstatic.com/generate_204
-    interval: 60
     timeout: 5000
-    lazy: false
+    max-failed-times: 2
   - name: 🛡️ AI · RackNerd
     type: fallback
     use: [custom{{ if .HasAIChain }}, ai-chain{{ end }}]
     filter: '^(\[链\] )?\(ai\|self\)racknerd-vmess$'
     empty-fallback: REJECT
-    url: https://www.gstatic.com/generate_204
-    interval: 60
     timeout: 5000
-    lazy: false
+    max-failed-times: 2
   - name: 🔗 AI中转前置
     type: select
     proxies: [♻️ AI自动中转, 🇭🇰 香港节点, 🇯🇵 日本节点, 🇨🇳 台湾节点, 🇸🇬 狮城节点]
@@ -208,10 +217,8 @@ proxy-groups:
     use: [custom]
     filter: '{{ $airport }}(?:{{ $hk }})`{{ $airport }}(?:{{ $jp }})`{{ $airport }}(?:{{ $tw }})`{{ $airport }}(?:{{ $sg }})'
     empty-fallback: REJECT
-    url: https://www.gstatic.com/generate_204
-    interval: 120
     timeout: 5000
-    lazy: false
+    max-failed-times: 2
   {{- end }}
   - name: 🤖 OpenAI
     type: select
@@ -261,48 +268,60 @@ proxy-groups:
       - 🇰🇷 韩国节点
   - name: 🇭🇰 香港节点
     type: url-test
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 600
+    {{- end }}
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT
     filter: '{{ $airport }}(?:{{ $hk }})'
   - name: 🇨🇳 台湾节点
     type: url-test
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 600
+    {{- end }}
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT
     filter: '{{ $airport }}(?:{{ $tw }})'
   - name: 🇸🇬 狮城节点
     type: url-test
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 600
+    {{- end }}
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT
     filter: '{{ $airport }}(?:{{ $sg }})'
   - name: 🇯🇵 日本节点
     type: url-test
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 600
+    {{- end }}
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT
     filter: '{{ $airport }}(?:{{ $jp }})'
   - name: 🇰🇷 韩国节点
     type: url-test
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 600
+    {{- end }}
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT
     filter: '(?i){{ $kr }}'
   - name: 🇺🇲 美国节点
     type: url-test
+    {{- if .Expanded }}
     url: http://www.gstatic.com/generate_204
     interval: 600
+    {{- end }}
     tolerance: 80
     use: [custom]
     empty-fallback: REJECT

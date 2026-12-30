@@ -16,6 +16,62 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+func TestRulesetSharesProviderChecks(t *testing.T) {
+	for _, chain := range []bool{false, true} {
+		var buf bytes.Buffer
+		if err := ruleset.Execute(&buf, map[string]any{
+			"SubURL": "https://example.org/sub/links.txt", "GHProxyDomain": "example.org", "HasAIChain": chain,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var profile struct {
+			Providers map[string]struct {
+				Check struct {
+					Enable, Lazy      bool
+					URL               string
+					Status            string `yaml:"expected-status"`
+					Interval, Timeout int
+				} `yaml:"health-check"`
+			} `yaml:"proxy-providers"`
+			Groups []struct {
+				Name, Type, URL string
+				Interval        int
+				Use             []string
+			} `yaml:"proxy-groups"`
+		}
+		if err := yaml.Unmarshal(buf.Bytes(), &profile); err != nil {
+			t.Fatal(err)
+		}
+		_, present := profile.Providers["ai-chain"]
+		if present != chain || !profile.Providers["custom"].Check.Enable {
+			t.Fatalf("unexpected provider set for chain=%v", chain)
+		}
+		for name, provider := range profile.Providers {
+			h := provider.Check
+			interval, timeout := 300, 5000
+			if name == "ai-chain" {
+				interval, timeout = 120, 8000
+			}
+			if !h.Enable || !h.Lazy || h.URL != "https://www.gstatic.com/generate_204" || h.Status != "204" || h.Interval != interval || h.Timeout != timeout {
+				t.Errorf("%s: unexpected health check %+v", name, h)
+			}
+		}
+		for _, g := range profile.Groups {
+			if g.Type != "fallback" && g.Type != "url-test" {
+				continue
+			}
+			if len(g.Use) == 0 || g.URL != "" || g.Interval != 0 {
+				t.Errorf("%s must reuse provider checks", g.Name)
+			}
+			for _, name := range g.Use {
+				if _, ok := profile.Providers[name]; !ok {
+					t.Errorf("%s references missing provider %s", g.Name, name)
+				}
+			}
+		}
+	}
+}
+
 func TestSubscriptionHealth(t *testing.T) {
 	var calls atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

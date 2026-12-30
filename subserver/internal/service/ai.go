@@ -48,7 +48,7 @@ type AIGroup struct {
 func ExpandedAI(nodes map[string]string, groups map[string][]string) ([]AIGroup, map[string]string, error) {
 	const auto = "♻️ AI自动中转"
 	relay := AIGroup{Name: AIRelay, Members: []string{auto}}
-	pool := AIGroup{Name: auto, Interval: 120}
+	pool := AIGroup{Name: auto, Interval: 300}
 	seen := make(map[string]bool)
 	for _, region := range []string{"🇭🇰 香港节点", "🇯🇵 日本节点", "🇨🇳 台湾节点", "🇸🇬 狮城节点"} {
 		for _, n := range groups[region] {
